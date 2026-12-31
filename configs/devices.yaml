@@ -1,0 +1,34 @@
+# Multi-device PROFINET IO simulator configuration (for Mitsubishi RJ71PN92)
+# Set `interface` to your Windows Ethernet adapter name (e.g. "Ethernet") for real Npcap L2,
+# or omit / set "virtual" for local in-memory VirtualL2Bus testing.
+
+gsdml_dir: "gsdml"
+interface: "virtual"
+
+devices:
+  - model: GFND-1A1A
+    station_name: gfnd-1a1a
+    ip_address: 192.168.3.11
+    netmask: 255.255.255.0
+    gateway: 192.168.3.1
+    mac_address: "02:00:d5:83:00:01"
+    rpc_port: 34964
+    serial_number: "GFND1A1A0001"
+
+  - model: GFND-1A3A
+    station_name: gfnd-1a3a
+    ip_address: 192.168.3.12
+    netmask: 255.255.255.0
+    gateway: 192.168.3.1
+    mac_address: "02:00:d5:81:00:02"
+    rpc_port: 34965
+    serial_number: "GFND1A3A0002"
+
+  - model: GFND-3A3A
+    station_name: gfnd-3a3a
+    ip_address: 192.168.3.13
+    netmask: 255.255.255.0
+    gateway: 192.168.3.1
+    mac_address: "02:00:d5:85:00:03"
+    rpc_port: 34966
+    serial_number: "GFND3A3A0003"

@@ -1,0 +1,39 @@
+# Python 編譯快取與虛擬環境
+__pycache__/
+*.py[cod]
+*$py.class
+*.egg-info/
+.Python
+build/
+dist/
+.venv/
+venv/
+env/
+
+# 測試與覆蓋率暫存
+.pytest_cache/
+.coverage
+htmlcov/
+
+# 敏感設定與本機環境覆寫
+.env
+.env.*
+*.local.yaml
+*.local.yml
+*.pem
+*.key
+secrets/
+
+# 封包擷取與日誌暫存
+*.log
+*.pcap
+*.pcapng
+
+# IDE 與作業系統暫存檔
+.vscode/
+.idea/
+*.swp
+*.swo
+.DS_Store
+Thumbs.db
+desktop.ini

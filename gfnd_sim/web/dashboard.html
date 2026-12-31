@@ -1,0 +1,212 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Daudin GFND-Series PROFINET IO 模擬器控制面板</title>
+  <style>
+    :root {
+      --bg: #0f172a; --card: #1e293b; --border: #334155;
+      --text: #e2e8f0; --muted: #94a3b8; --accent: #38bdf8;
+      --green: #22c55e; --red: #ef4444; --amber: #f59e0b;
+    }
+    * { box-sizing: border-box; }
+    body { margin: 0; font-family: "Segoe UI", system-ui, sans-serif; background: var(--bg); color: var(--text); padding: 20px; }
+    header { display: flex; justify-content: space-between; align-items: center; margin-bottom: 20px; border-bottom: 1px solid var(--border); padding-bottom: 12px; }
+    h1 { margin: 0; font-size: 1.35rem; color: var(--accent); }
+    .sub { color: var(--muted); font-size: 0.85rem; }
+    .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(520px, 1fr)); gap: 18px; }
+    .card { background: var(--card); border: 1px solid var(--border); border-radius: 10px; padding: 16px; }
+    .card-head { display: flex; justify-content: space-between; align-items: center; margin-bottom: 8px; flex-wrap: wrap; gap: 8px; }
+    .model { font-size: 1.15rem; font-weight: 700; }
+    .meta { font-size: 0.8rem; color: var(--muted); margin-bottom: 10px; }
+    .leds { display: flex; gap: 8px; flex-wrap: wrap; margin-bottom: 12px; font-size: 0.76rem; }
+    .led { display: inline-flex; align-items: center; gap: 5px; background: #0f172a; padding: 3px 8px; border-radius: 999px; border: 1px solid var(--border); }
+    .dot { width: 9px; height: 9px; border-radius: 50%; background: #475569; }
+    .dot.ON, .dot.GREEN { background: var(--green); box-shadow: 0 0 6px var(--green); }
+    .dot.RED, .dot.RED_FLASH { background: var(--red); box-shadow: 0 0 6px var(--red); }
+    .dot.FLASH, .dot.GREEN_FLASH { background: var(--green); animation: blink 0.6s infinite; }
+    @keyframes blink { 50% { opacity: 0.2; } }
+    .section-title { font-size: 0.78rem; color: var(--muted); margin: 12px 0 6px; text-transform: uppercase; letter-spacing: 0.04em; display: flex; justify-content: space-between; align-items: center; }
+    .io-grid { display: grid; grid-template-columns: repeat(8, 1fr); gap: 5px; }
+    .ch-btn { padding: 6px 2px; border-radius: 5px; border: 1px solid var(--border); background: #0f172a; color: var(--muted); font-size: 0.72rem; cursor: pointer; text-align: center; }
+    .ch-btn.on { background: rgba(34, 197, 94, 0.2); border-color: var(--green); color: #fff; font-weight: 600; }
+    .do-pill { padding: 6px 2px; border-radius: 5px; border: 1px solid var(--border); background: #0f172a; color: var(--muted); font-size: 0.72rem; text-align: center; }
+    .do-pill.on { background: rgba(56, 189, 248, 0.22); border-color: var(--accent); color: #fff; font-weight: 600; }
+    .toolbar, .cfg-row { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; margin-top: 8px; font-size: 0.8rem; }
+    .cfg-box { margin-top: 12px; padding: 10px; background: #0f172a; border: 1px solid var(--border); border-radius: 8px; }
+    .cfg-box summary { cursor: pointer; font-size: 0.84rem; font-weight: 600; color: var(--accent); }
+    input, select, button { background: #1e293b; color: var(--text); border: 1px solid var(--border); border-radius: 5px; padding: 4px 8px; font-size: 0.78rem; }
+    input[type="text"], input[type="number"] { background: #0b1220; }
+    button { cursor: pointer; }
+    button:hover { border-color: var(--accent); }
+    button.warn { border-color: var(--red); color: #fca5a5; }
+    button.primary { border-color: var(--accent); color: #bae6fd; }
+    .hex-bar { margin-top: 10px; font-family: Consolas, monospace; font-size: 0.78rem; color: var(--muted); }
+    .rule-tag { display: inline-block; background: #1e293b; border: 1px solid var(--border); border-radius: 4px; padding: 2px 6px; margin: 2px 4px 2px 0; font-size: 0.74rem; }
+  </style>
+</head>
+<body>
+  <header>
+    <div>
+      <h1>Daudin GFND-Series PROFINET IO 模擬器控制面板</h1>
+      <div class="sub">上控目標: 三菱 PLC RJ71PN92 | RT_CLASS_1 + DCP + DCE/RPC + 即時設定</div>
+    </div>
+    <div class="sub" id="status-txt">連線中...</div>
+  </header>
+  <div class="grid" id="cards"></div>
+
+  <script>
+    const openDetails = new Set();
+
+    async function postAction(idx, action, body) {
+      await fetch(`/api/devices/${idx}/${action}`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(body),
+      });
+      await refresh(true);
+    }
+
+    function saveNetwork(idx) {
+      postAction(idx, "network", {
+        station_name: document.getElementById(`st-${idx}`).value,
+        ip_address: document.getElementById(`ip-${idx}`).value,
+        netmask: document.getElementById(`nm-${idx}`).value,
+        gateway: document.getElementById(`gw-${idx}`).value,
+      });
+    }
+
+    function applyDiMask(idx) {
+      const val = document.getElementById(`dimask-${idx}`).value.trim() || "0x0";
+      postAction(idx, "di_mask", { mask: val });
+    }
+
+    function saveFsv(idx) {
+      postAction(idx, "fsv", {
+        enabled: document.getElementById(`fsven-${idx}`).checked,
+        mask: document.getElementById(`fsvmask-${idx}`).value.trim() || "0x0",
+      });
+    }
+
+    function addLoopback(idx) {
+      postAction(idx, "loopback", {
+        do_ch: parseInt(document.getElementById(`lbdo-${idx}`).value, 10),
+        di_ch: parseInt(document.getElementById(`lbdi-${idx}`).value, 10),
+        delay_sec: parseFloat(document.getElementById(`lbdelay-${idx}`).value),
+        invert: document.getElementById(`lbinv-${idx}`).checked,
+      });
+    }
+
+    function renderDevice(d, idx) {
+      const leds = Object.entries(d.leds || {}).map(([k, v]) =>
+        `<span class="led"><span class="dot ${v}"></span>${k.replace("_green","").replace("_led","").toUpperCase()}: ${v}</span>`
+      ).join("");
+
+      let diHtml = "";
+      if (d.di_count > 0) {
+        const allOn = d.di_count === 32 ? "0xFFFFFFFF" : "0xFFFF";
+        diHtml = `
+          <div class="section-title">
+            <span>Digital Inputs (DI 0..${d.di_count - 1})</span>
+            <span>
+              <button onclick="postAction(${idx}, 'di_mask', {mask: '${allOn}'})">全 ON</button>
+              <button onclick="postAction(${idx}, 'di_mask', {mask: '0x0'})">全 OFF</button>
+            </span>
+          </div>
+          <div class="io-grid">
+            ${d.di.map((v, ch) => `<button class="ch-btn ${v ? "on" : ""}" onclick="postAction(${idx}, 'di', {channel:${ch}, state:${!v}})">DI${ch}</button>`).join("")}
+          </div>`;
+      }
+
+      let doHtml = "";
+      if (d.do_count > 0) {
+        doHtml = `
+          <div class="section-title"><span>Digital Outputs (DO 0..${d.do_count - 1}) - RJ71PN92 寫入</span></div>
+          <div class="io-grid">
+            ${d.do.map((v, ch) => `<div class="do-pill ${v ? "on" : ""}">DO${ch}</div>`).join("")}
+          </div>`;
+      }
+
+      const fsvHtml = d.do_count > 0 ? `
+        <div class="cfg-row">
+          <label><input type="checkbox" id="fsven-${idx}" ${d.fsv_enabled ? "checked" : ""}/> 啟用 Watchdog FSV</label>
+          <span>FSV Mask:</span>
+          <input type="text" id="fsvmask-${idx}" value="0x${(d.fsv_mask || 0).toString(16).toUpperCase()}" style="width:105px" />
+          <button class="primary" onclick="saveFsv(${idx})">套用 FSV</button>
+        </div>` : "";
+
+      const lbHtml = (d.di_count > 0 && d.do_count > 0) ? `
+        <div class="cfg-row">
+          <span>DO</span><input type="number" id="lbdo-${idx}" min="0" max="${d.do_count - 1}" value="0" style="width:52px" />
+          <span>→ DI</span><input type="number" id="lbdi-${idx}" min="0" max="${d.di_count - 1}" value="0" style="width:52px" />
+          <span>延遲(s)</span><input type="number" id="lbdelay-${idx}" step="0.05" value="0.1" style="width:62px" />
+          <label><input type="checkbox" id="lbinv-${idx}" /> 反相</label>
+          <button class="primary" onclick="addLoopback(${idx})">新增 Loopback</button>
+          <button class="warn" onclick="postAction(${idx}, 'loopback_clear', {})">清除</button>
+        </div>
+        <div class="cfg-row">${(d.loopback_rules || []).map(r =>
+          `<span class="rule-tag">DO${r.do_ch} → DI${r.di_ch} (${r.delay_sec}s${r.invert ? ", INV" : ""})</span>`
+        ).join("") || '<span class="sub">無 Loopback 規則</span>'}</div>` : "";
+
+      const cfgId = `cfg-${idx}`;
+      const isOpen = openDetails.has(cfgId) ? "open" : "";
+
+      return `
+        <div class="card">
+          <div class="card-head">
+            <div class="model">${d.model} <span class="sub">(${d.station_name})</span></div>
+            <div class="sub">Watchdog: <strong>${d.watchdog_tripped ? "TRIPPED" : "OK"}</strong></div>
+          </div>
+          <div class="meta">IP: ${d.ip_address} | MAC: ${d.mac_address} | Vendor: ${d.vendor_id} Dev: ${d.device_id} | RPC: ${d.rpc_port}</div>
+          <div class="leds">${leds}</div>
+          <div class="toolbar">
+            <span>模式:</span>
+            <select onchange="postAction(${idx}, 'mode', {mode: this.value})">
+              <option value="normal" ${d.mode === "normal" ? "selected" : ""}>NORMAL</option>
+              <option value="init" ${d.mode === "init" ? "selected" : ""}>INIT</option>
+              <option value="error" ${d.mode === "error" ? "selected" : ""}>ERROR</option>
+            </select>
+            <button class="warn" onclick="postAction(${idx}, 'watchdog', {})">觸發 Watchdog / FSV</button>
+            ${d.di_count > 0 ? `<span>DI Hex:</span><input type="text" id="dimask-${idx}" placeholder="0x0000" style="width:92px" /><button onclick="applyDiMask(${idx})">寫入</button>` : ""}
+          </div>
+          ${diHtml}
+          ${doHtml}
+          <details class="cfg-box" id="${cfgId}" ${isOpen} ontoggle="this.open ? openDetails.add('${cfgId}') : openDetails.delete('${cfgId}')">
+            <summary>GUI 參數與網路設定 (Station / IP / FSV / Loopback)</summary>
+            <div class="cfg-row">
+              <span>Station:</span><input type="text" id="st-${idx}" value="${d.station_name}" style="width:110px" />
+              <span>IP:</span><input type="text" id="ip-${idx}" value="${d.ip_address}" style="width:110px" />
+              <span>Mask:</span><input type="text" id="nm-${idx}" value="${d.netmask}" style="width:110px" />
+              <span>GW:</span><input type="text" id="gw-${idx}" value="${d.gateway}" style="width:110px" />
+              <button class="primary" onclick="saveNetwork(${idx})">套用網路設定</button>
+            </div>
+            ${fsvHtml}
+            ${lbHtml}
+          </details>
+          <div class="hex-bar">Input (Dev→RJ71PN92): 0x${d.input_hex || "--"} &nbsp;|&nbsp; Output (RJ71PN92→Dev): 0x${d.output_hex || "--"}</div>
+        </div>`;
+    }
+
+    let editing = false;
+    document.addEventListener("focusin", e => {
+      if (e.target.tagName === "INPUT" || e.target.tagName === "SELECT") editing = true;
+    });
+    document.addEventListener("focusout", () => { editing = false; });
+
+    async function refresh(force = false) {
+      if (editing && !force) return;
+      try {
+        const res = await fetch("/api/devices");
+        const data = await res.json();
+        document.getElementById("cards").innerHTML = data.devices.map(renderDevice).join("");
+        document.getElementById("status-txt").textContent = `已連線 (${data.devices.length} 台設備) @ ${new Date().toLocaleTimeString()}`;
+      } catch (e) {
+        document.getElementById("status-txt").textContent = "連線中斷";
+      }
+    }
+    refresh(true);
+    setInterval(() => refresh(false), 500);
+  </script>
+</body>
+</html>
